@@ -254,6 +254,9 @@ class ArtifactToolLifecycleTests(unittest.TestCase):
 class AgensiZipValidationTests(unittest.TestCase):
     """Validate that Agensi build produces a compliant zip archive."""
 
+    @unittest.skipUnless(
+        (ROOT / "scripts" / "build_agensi_zip.py").is_file(), "packaging scripts are not in this checkout"
+    )
     def test_agensi_zip_builds_and_passes(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location("build_agensi_zip", ROOT / "scripts" / "build_agensi_zip.py")
