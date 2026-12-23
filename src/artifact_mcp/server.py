@@ -18,6 +18,8 @@ from __future__ import annotations
 import json
 import os
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 from mcp.server.fastmcp import FastMCP
@@ -26,9 +28,11 @@ from pydantic import BaseModel, Field
 try:
     from artifact_mcp.artifact_client import ArtifactClient
     from artifact_mcp.credential_store import CredentialStore
+    from artifact_mcp.safety import install, run
 except ImportError:
     from artifact_client import ArtifactClient
     from credential_store import CredentialStore
+    from safety import install, run
 
 
 # ============================================================
@@ -48,8 +52,25 @@ class MavenCoordinates(BaseModel):
 # Initialize MCP Server
 # ============================================================
 
+_autoconnect_done = False
+
+
+@asynccontextmanager
+async def _lifespan(_server: FastMCP) -> AsyncIterator[None]:
+    """Connect from the environment inside the server's own event loop, once per process."""
+    global _autoconnect_done
+    if not _autoconnect_done:
+        _autoconnect_done = True
+        try:
+            await _try_autoconnect()
+        except Exception as exc:
+            print(f"Auto-connect failed: {exc}", file=sys.stderr)
+    yield
+
+
 mcp = FastMCP(
     "artifact-registry",
+    lifespan=_lifespan,
     instructions=(
         "Artifact Registry MCP Server — Full-lifecycle binary supply-chain controller "
         "for Sonatype Nexus Repository 3 and JFrog Artifactory. "
@@ -62,6 +83,21 @@ mcp = FastMCP(
         "require confirm=true to execute. "
         "Integrate with github-mcp / jenkins-mcp upstream for CI build artifacts and "
         "k8s-mcp downstream for immutable container digest rollouts."
+    ),
+)
+
+# In read-only mode (MCP_READ_ONLY=true) only the read and local tools are registered.
+install(
+    mcp,
+    read=(
+        "artifact_status", "artifact_list_*", "artifact_search_binaries",
+        "artifact_get_docker_image_tags_and_digests", "artifact_verify_checksum_integrity",
+    ),
+    local=(
+        "artifact_connect", "artifact_disconnect", "artifact_save_credentials",
+    ),
+    destructive=(
+        "artifact_upload_binary", "artifact_promote_release", "artifact_cleanup_old_snapshots",
     ),
 )
 
@@ -503,43 +539,7 @@ async def health_check(_request):
 
 def main() -> None:
     """Entry point for artifact-registry-mcp server."""
-    import asyncio
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            asyncio.create_task(_try_autoconnect())
-        else:
-            loop.run_until_complete(_try_autoconnect())
-    except Exception as exc:
-        print(f"Notice: Autoconnect check skipped: {exc}", file=sys.stderr)
-
-    transport = os.environ.get("MCP_TRANSPORT", "").strip().lower()
-    if not transport:
-        if "--http" in sys.argv:
-            transport = "streamable-http"
-        elif os.environ.get("K_SERVICE"):
-            transport = "streamable-http"
-        else:
-            transport = "stdio"
-
-    if transport in ("http", "streamable-http", "sse"):
-        port = int(os.environ.get("PORT", "8080"))
-        host = os.environ.get("HOST", "0.0.0.0")
-        mcp.settings.host = host
-        mcp.settings.port = port
-        mcp.settings.stateless_http = True
-        mcp.settings.json_response = True
-        try:
-            from mcp.server.transport_security import TransportSecuritySettings
-            mcp.settings.transport_security = TransportSecuritySettings(
-                enable_dns_rebinding_protection=False,
-            )
-        except ImportError:
-            pass
-        resolved = "sse" if transport == "sse" else "streamable-http"
-        mcp.run(transport=resolved)
-    else:
-        mcp.run(transport="stdio")
+    run(mcp)
 
 
 if __name__ == "__main__":

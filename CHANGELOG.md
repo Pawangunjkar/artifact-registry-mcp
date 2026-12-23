@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Security
+- **HTTP mode no longer listens on every network interface without a password.** The default address is
+  `127.0.0.1`; any other address needs `MCP_AUTH_TOKEN` (or an explicit `MCP_ALLOW_UNAUTHENTICATED=true`).
+  Docker and Cloud Run users must set one of them. Localhost mode also rejects foreign `Host` headers.
+- **`MCP_READ_ONLY=true`** registers only tools that cannot change anything remotely.
+- All tools carry MCP annotations (`readOnlyHint`, `destructiveHint`).
+
+### Fixed (startup)
+- Auto-connect from environment variables never ran on Python 3.14, where `asyncio.get_event_loop()` raises.
+
 ### Fixed
 - **Snapshot cleanup could delete release artifacts.** `artifact_cleanup_old_snapshots` now selects only
   SNAPSHOT versions (`1.0-SNAPSHOT` or timestamped `1.0-20240101.120000-1`) of the exact component, and

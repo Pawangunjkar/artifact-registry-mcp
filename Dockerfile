@@ -2,6 +2,7 @@ FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PORT=8080 \
+    HOST=0.0.0.0 \
     MCP_TRANSPORT=streamable-http \
     HOME=/tmp \
     ARTIFACT_MCP_CACHE_DIR=/tmp/artifact-mcp-cache
@@ -22,6 +23,7 @@ RUN pip install --no-cache-dir . \
 
 USER appuser
 
+# Pass MCP_AUTH_TOKEN at run time. The server refuses to listen on 0.0.0.0 without it.
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

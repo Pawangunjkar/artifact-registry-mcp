@@ -2,6 +2,7 @@
 
 > A Python **Model Context Protocol (MCP)** server for **Sonatype Nexus Repository 3** and **JFrog Artifactory** — search binaries across Maven/Docker/npm/PyPI/Helm/raw repositories, resolve immutable OCI `sha256` digests, verify checksum integrity, and promote or prune releases with confirmation gates.
 
+[![Tests](https://github.com/Pawangunjkar/artifact-registry-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/Pawangunjkar/artifact-registry-mcp/actions/workflows/tests.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![MCP Protocol](https://img.shields.io/badge/protocol-MCP-green.svg)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -148,6 +149,18 @@ uv run artifact-registry-mcp
 ```
 
 ---
+
+## Safety
+
+- **Read-only mode:** set `MCP_READ_ONLY=true` and only the 9 tools that cannot change anything remotely are
+  offered. The other 3 are not registered at all, so the assistant cannot call them.
+- **Preview first:** these return a preview and do nothing until they are called again with `confirm=true`:
+  `artifact_upload_binary`, `artifact_promote_release`, `artifact_cleanup_old_snapshots`.
+- **Tool annotations:** every tool tells the client whether it only reads or can destroy something, so clients can
+  ask before running it.
+- **HTTP mode is private by default:** it listens on `127.0.0.1`. Any other address needs `MCP_AUTH_TOKEN`, and clients
+  must send `Authorization: Bearer <token>`. For Docker: `docker run -e MCP_AUTH_TOKEN=... -p 127.0.0.1:8080:8080 ...`.
+  Set `MCP_ALLOW_UNAUTHENTICATED=true` only behind a gateway that already checks callers.
 
 ## Development & Tests
 
