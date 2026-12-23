@@ -9,6 +9,11 @@
 - **`MCP_READ_ONLY=true`** registers only tools that cannot change anything remotely.
 - All tools carry MCP annotations (`readOnlyHint`, `destructiveHint`).
 
+### Fixed (Artifactory search)
+- `artifact_search_binaries` failed for every search by name on Artifactory, and the server did not start on
+  Python 3.10. The query is now built as JSON, uses the documented `sha256` and `actual_sha1` fields, and applies
+  the version filter.
+
 ### Fixed (startup)
 - Auto-connect from environment variables never ran on Python 3.14, where `asyncio.get_event_loop()` raises.
 

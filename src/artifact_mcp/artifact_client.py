@@ -592,16 +592,17 @@ class ArtifactClient:
                     return f"❌ Nexus search error (HTTP {resp.status_code}): {resp.text[:300]}"
 
             else:  # artifactory
-                aql_conditions: list[str] = []
-                if name:
-                    aql_conditions.append(f'{"name": {"$match": "*{name}*"}}')
+                query: dict[str, Any] = {"name": {"$match": f"*{name}*"}}
                 if group_or_repo:
-                    aql_conditions.append(f'{"repo": "{group_or_repo}"}')
+                    query["repo"] = group_or_repo
+                if version:
+                    query["$or"] = [{"path": {"$match": f"*{version}*"}}, {"name": {"$match": f"*{version}*"}}]
                 if sha256:
-                    aql_conditions.append(f'{"actual_sha256": "{sha256}"}')
-
-                cond_str = ", ".join(aql_conditions) if aql_conditions else '{"name": {"$match": "*"}}'
-                aql_query = f'items.find({{{cond_str}}}).include("name", "repo", "path", "actual_sha256", "actual_md5", "sha1", "created", "modified", "size")'
+                    query["sha256"] = sha256.strip().lower()
+                aql_query = (
+                    f"items.find({json.dumps(query)})"
+                    '.include("name", "repo", "path", "sha256", "actual_md5", "actual_sha1", "created", "modified", "size")'
+                )
 
                 aql_resp = await client.post(
                     "/api/search/aql",
@@ -624,8 +625,8 @@ class ArtifactClient:
                             "format": "artifactory",
                             "download_url": dl_url,
                             "file_size": item.get("size"),
-                            "sha256": item.get("actual_sha256", ""),
-                            "sha1": item.get("sha1", ""),
+                            "sha256": item.get("sha256", ""),
+                            "sha1": item.get("actual_sha1", ""),
                             "md5": item.get("actual_md5", ""),
                             "last_modified": item.get("modified") or item.get("created", ""),
                         })
@@ -818,7 +819,7 @@ class ArtifactClient:
         }
         aql = (
             f"items.find({json.dumps(aql_query)})"
-            '.include("name", "path", "modified", "actual_sha256")'
+            '.include("name", "path", "modified", "sha256")'
         )
         aql_resp = await client.post("/api/search/aql", content=aql, headers={"Content-Type": "text/plain"})
         if aql_resp.status_code == 200:
@@ -832,7 +833,7 @@ class ArtifactClient:
                 # A multi-arch list manifest wins over the single-arch manifest for the same tag.
                 if item.get("name") == "list.manifest.json" or tag_name not in modified:
                     modified[tag_name] = item.get("modified", "")
-                    sha = item.get("actual_sha256", "")
+                    sha = item.get("sha256", "")
                     if sha:
                         aql_digests[tag_name] = f"sha256:{sha}"
 

@@ -65,6 +65,20 @@ def run(coro):
     return asyncio.run(coro)
 
 
+class ArtifactorySearchTests(unittest.TestCase):
+    def test_search_sends_valid_aql(self):
+        found = {"repo": "libs", "path": "com/acme/1.2", "name": "app.jar", "sha256": SHA_A, "actual_sha1": "f" * 40}
+        client, calls = make_client("artifactory", lambda request: httpx.Response(200, json={"results": [found]}))
+        text = run(client.search_binaries('app"', group_or_repo="libs", version="1.2", sha256=SHA_A.upper()))
+        self.assertIn(SHA_A, text)
+        self.assertIn("libs/com/acme/1.2/app.jar", text)
+        aql = calls[0].content.decode()
+        query = json.loads(aql[len("items.find("):aql.index(").include(")])
+        self.assertEqual({"$match": '*app"*'}, query["name"])
+        self.assertEqual(("libs", SHA_A), (query["repo"], query["sha256"]))
+        self.assertIn("$or", query)
+
+
 class HelperTests(unittest.TestCase):
     def test_snapshot_detection(self):
         self.assertTrue(is_snapshot_version("1.0-SNAPSHOT"))
